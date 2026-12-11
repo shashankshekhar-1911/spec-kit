@@ -109,6 +109,37 @@ Given that feature description, do this:
      Write the actual resolved directory path value (for example, `specs/003-user-auth`), not the literal string `SPECIFY_FEATURE_DIRECTORY`.
      This allows downstream commands (`__SPECKIT_COMMAND_PLAN__`, `__SPECKIT_COMMAND_TASKS__`, etc.) to locate the feature directory without relying on git branch name conventions.
 
+   **Persist the user prompt (new features only)**:
+   - Apply this step only when this invocation created a **new** feature directory for a **new feature or capability**. Skip it, and do not create `USER_PROMPT_FILE`, when:
+     - `SPECIFY_FEATURE_DIRECTORY` already contained a `spec.md` before this invocation (an update to an existing spec), or
+     - the feature description is a bug fix or other correction to existing behavior rather than a new capability.
+   - Set `USER_PROMPT_FILE` to `SPECIFY_FEATURE_DIRECTORY/user-prompt.md`.
+   - **Screen for secrets first.** Before writing anything to `USER_PROMPT_FILE` (now, and again before each later append), check the text for potential secrets: API keys, access tokens, bearer/JWT tokens, passwords, private keys, credentials embedded in URLs or connection strings, and other long random-looking strings that appear to be credentials.
+     - If nothing is found, continue.
+     - If anything is found, **do not write the unconfirmed text**. Ask the user how to proceed and wait for the answer. Identify each finding by its location and a masked form (for example, the first 4 characters followed by `****`); never repeat the full value. Offer these options:
+       - **A. Redact**: replace each finding with `[REDACTED]` in `USER_PROMPT_FILE` (recommended)
+       - **B. Keep as-is**: store the text unchanged, because the user confirms it is not a secret or is safe to commit
+       - **C. Skip**: do not record this text in `USER_PROMPT_FILE`
+     - Apply only the user's choice. Never decide on the user's behalf that a finding is safe to store. This screening affects only `USER_PROMPT_FILE`; do not alter the user's text anywhere else.
+   - Write the feature description **verbatim** (exactly as the user typed it; do not summarize, rephrase, or correct it) except for any redactions the user chose above, using this structure:
+
+     ````markdown
+     # User Prompts: [FEATURE NAME]
+
+     **Feature**: [spec.md](./spec.md)
+     **Created**: [DATE]
+
+     ## Feature Description
+
+     ```text
+     <the user's feature description, verbatim>
+     ```
+     ````
+
+     If the description itself contains a code fence, use a longer outer fence so the text is preserved unchanged.
+   - Write this file before generating the spec content, so the prompt is recorded even if later steps fail. If the secrets screening required a question, resolve it first.
+   - `USER_PROMPT_FILE` is append-only. Never overwrite, edit, or remove existing content. If it already exists when the initial write runs, append the new description as a separate `## Additional Feature Description` section instead of replacing the file. Clarification responses are appended later (see the clarification handling in the Specification Quality Validation step).
+
    **IMPORTANT**:
    - You must only create one feature per `__SPECKIT_COMMAND_SPECIFY__` invocation
    - The spec directory name and the git branch name are independent — they may be the same but that is the user's choice
@@ -232,8 +263,9 @@ Given that feature description, do this:
         5. Number questions sequentially (Q1, Q2, Q3 - max 3 total)
         6. Present all questions together before waiting for responses
         7. Wait for user to respond with their choices for all questions (e.g., "Q1: A, Q2: Custom - [details], Q3: B")
-        8. Update the spec by replacing each [NEEDS CLARIFICATION] marker with the user's selected or provided answer
-        9. Re-run validation after all clarifications are resolved
+        8. If `USER_PROMPT_FILE` was created for this feature, screen the user's response for secrets as described in "Persist the user prompt", then append it, verbatim (except for any redactions the user chose), under a `## Clarification Responses` heading (create the heading on first use). Record each question's topic and the user's exact reply (for example, `Q1: Auth method — B`, or the full text of a custom answer). Do not edit or remove existing content.
+        9. Update the spec by replacing each [NEEDS CLARIFICATION] marker with the user's selected or provided answer
+        10. Re-run validation after all clarifications are resolved
 
    d. **Update Checklist**: After each validation iteration, update the checklist file with current pass/fail status
 
@@ -276,6 +308,7 @@ Check if `.specify/extensions.yml` exists in the project root.
 Report completion to the user with:
 - `SPECIFY_FEATURE_DIRECTORY` — the feature directory path
 - `SPEC_FILE` — the spec file path
+- `USER_PROMPT_FILE` — the user prompt file path (only if it was created)
 - Checklist results summary
 - Readiness for the next phase (`__SPECKIT_COMMAND_CLARIFY__` or `__SPECKIT_COMMAND_PLAN__`)
 
@@ -344,6 +377,7 @@ Success criteria must be:
 
 ## Done When
 
+- [ ] For a new feature (not an existing-spec update or bug fix), the verbatim user prompt, plus any clarification responses, is recorded in `USER_PROMPT_FILE`, after any potential secrets were confirmed with the user
 - [ ] Specification written to `SPEC_FILE` and validated against quality checklist
 - [ ] Extension hooks dispatched or skipped according to the rules in Mandatory Post-Execution Hooks above
 - [ ] Completion reported to user with feature directory, spec file path, and checklist results
